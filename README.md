@@ -43,3 +43,17 @@ herdr-app do mod.open --name agent-switcher
 - 단축키를 추가할 때는 기존 설정을 유지하고 키 충돌이 없는지 먼저 확인하세요.
 
 > **참고:** 사이드바의 `priority` 정렬에서 같은 상태인 에이전트끼리의 순서는 앱이 공개하는 변경 순서(`seq`)로 근사합니다. 사이드바 내부의 상태 변경 시각은 다른 mod에 공개되지 않습니다. 따라서 실제 사이드바 순서와 다를 수 있습니다.
+
+## Pane CWD (`pane-cwd`)
+
+이 mod는 기본 `pane` 헤더를 확장한 것입니다. 헤더의 경로를 클릭하면 전체 경로를 클립보드에 복사합니다. 복사 후 1초 동안 경로 자리에 `"Copied ✓"`를 표시합니다. 기본 `main` 레이아웃을 복제한 `layouts/main-cwd.json`이 이 mod를 헤더로 사용합니다.
+
+mod와 레이아웃을 적용하려면 다음 명령을 실행하세요.
+
+```sh
+npm run install-mod -- pane-cwd
+ln -s "$PWD/layouts/main-cwd.json" ~/.config/herdr-app/layouts/main-cwd.json
+herdr-app do layout.switch --name main-cwd
+```
+
+기본 레이아웃으로 되돌리려면 `herdr-app do layout.switch --name main`을 실행하세요.
