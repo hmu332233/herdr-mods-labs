@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="390" viewBox="0 0 720 390" role="img" aria-labelledby="title">
+<title id="title">Agent Switcher example: search and select an agent</title>
+<rect width="720" height="390" rx="14" fill="#17191f"/>
+<rect x="100" y="24" width="520" height="342" rx="12" fill="#252830" stroke="#424651"/>
+<g font-family="-apple-system, BlinkMacSystemFont, sans-serif">
+<text x="122" y="57" fill="#f1f2f4" font-size="17" font-weight="600">Switch agent</text>
+<rect x="566" y="38" width="32" height="22" rx="5" fill="none" stroke="#555b67"/><text x="574" y="53" fill="#aeb4bf" font-size="11">Esc</text>
+<rect x="122" y="76" width="476" height="40" rx="8" fill="#191c22" stroke="#8b9cf7"/><text x="135" y="101" fill="#858c99" font-size="13">Search agents, spaces, or tabs…</text>
+<text x="130" y="145" fill="#e4e6eb" font-size="12" font-weight="600">my-workspace</text>
+<text x="138" y="167" fill="#aeb4bf" font-size="12">Tab main</text>
+<rect x="138" y="176" width="460" height="50" rx="8" fill="#383e50"/>
+<circle cx="160" cy="201" r="9" fill="#899bf3"/><text x="180" y="196" fill="#f1f2f4" font-size="13">Implement feature</text><text x="180" y="213" fill="#aeb4bf" font-size="11">Codex · Current</text><text x="530" y="204" fill="#e9bd69" font-size="11">◐ working</text>
+<circle cx="160" cy="251" r="9" fill="#b894db"/><text x="180" y="246" fill="#f1f2f4" font-size="13">Review changes</text><text x="180" y="263" fill="#aeb4bf" font-size="11">Claude</text><text x="553" y="254" fill="#86c99a" font-size="11">✓ done</text>
+<path d="M130 311H590" stroke="#424651"/><text x="130" y="336" fill="#9097a4" font-size="11">2 agents</text><text x="408" y="336" fill="#9097a4" font-size="11">↑↓ 이동   ↵ 열기   esc 닫기</text>
+</g></svg>
