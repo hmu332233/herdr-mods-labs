@@ -1,1 +1,1 @@
-{"name":"herdr-mods-labs","private":true,"scripts":{"install-mod":"node scripts/mod.mjs install","uninstall-mod":"node scripts/mod.mjs uninstall","test":"node --test tests/*.test.mjs && node mods/agent-switcher/test.mjs"}}
+{"name":"herdr-mods-labs","private":true,"scripts":{"install-mod":"node scripts/mod.mjs install","uninstall-mod":"node scripts/mod.mjs uninstall","test":"node --test tests/*.test.mjs && node mods/agent-switcher/test.mjs && node mods/repo-links/test.mjs"}}
