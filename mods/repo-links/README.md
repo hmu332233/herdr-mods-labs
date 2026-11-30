@@ -2,6 +2,8 @@
 
 English | [한국어](README.KR.md)
 
+![GitHub repository and Jira issue links panel](../../images/repo-links.svg)
+
 A side panel that shows links for the focused pane's folder.
 
 - **GitHub**: the repository of the `origin` remote. SSH, HTTPS and SSH host aliases (`git@github-work:...`) are recognized.

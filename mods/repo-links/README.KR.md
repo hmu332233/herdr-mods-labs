@@ -2,6 +2,8 @@
 
 [English](README.md) | 한국어
 
+![GitHub 저장소와 Jira 이슈 링크 패널 예시](../../images/repo-links.svg)
+
 포커스된 pane의 폴더에 대한 링크를 보여 주는 사이드바 mod입니다.
 
 - **GitHub**: `origin` 원격 저장소 주소입니다. SSH, HTTPS, SSH 호스트 별칭(`git@github-work:...`)을 모두 인식합니다.

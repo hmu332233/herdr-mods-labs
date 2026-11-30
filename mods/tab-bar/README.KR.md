@@ -2,6 +2,8 @@
 
 [English](README.md) | 한국어
 
+![탭과 Files, Changes, Links 버튼 예시](../../images/tab-bar.svg)
+
 기본 `tabs` mod(Herdr 0.1.18)를 복제해 두 가지를 바꾼 mod입니다.
 
 - `+` 버튼(새 탭 메뉴)을 없앴습니다.

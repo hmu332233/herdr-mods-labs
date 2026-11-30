@@ -61,6 +61,10 @@ A mod that copies the full path to the clipboard when you click the path in the 
 
 A copy of the default tab bar with the `+` button removed and a **Links** button added.
 
+![Tabs and Files, Changes, and Links buttons](images/tab-bar.svg)
+
 ### [Repo Links (`repo-links`)](mods/repo-links/README.md)
 
 A side panel with the focused pane's GitHub repository and, for `EDU-<number>` branches, the Jira issue.
+
+![GitHub repository and Jira issue links panel](images/repo-links.svg)

@@ -2,6 +2,8 @@
 
 English | [한국어](README.KR.md)
 
+![Tabs and Files, Changes, and Links buttons](../../images/tab-bar.svg)
+
 A copy of the default `tabs` mod (Herdr 0.1.18) with two changes:
 
 - The `+` button (new tab menu) is removed.

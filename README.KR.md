@@ -61,6 +61,10 @@ herdr-app do layout.switch --name main-custom
 
 기본 탭 바에서 `+` 버튼을 없애고 **Links** 버튼을 추가한 mod
 
+![탭과 Files, Changes, Links 버튼 예시](images/tab-bar.svg)
+
 ### [Repo Links (`repo-links`)](mods/repo-links/README.KR.md)
 
 포커스된 pane의 GitHub 저장소와, `EDU-숫자` 브랜치일 때 Jira 이슈 링크를 보여 주는 사이드바 mod
+
+![GitHub 저장소와 Jira 이슈 링크 패널 예시](images/repo-links.svg)
