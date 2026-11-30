@@ -28,6 +28,21 @@ npm test
 - 저장소 위치를 옮기면 심볼릭 링크를 다시 설치하세요.
 - 새 mod를 추가하려면 `mods/<이름>/` 아래에 `mod.json`과 `main.js`를 만드세요. 그다음 설치 명령에 새 mod 이름을 지정해 실행하세요.
 
+## 레이아웃: `main-custom`
+
+[`layouts/main-custom.json`](layouts/main-custom.json)은 기본 `main` 레이아웃을 복제한 레이아웃입니다. `pane-cwd`를 pane 헤더로, `tab-bar`를 탭 바로, `repo-links`를 사이드바로 사용합니다.
+
+```sh
+npm run install-mod -- pane-cwd
+npm run install-mod -- tab-bar
+npm run install-mod -- repo-links
+ln -s "$PWD/layouts/main-custom.json" ~/.config/herdr-app/layouts/main-custom.json
+herdr-app do layout.switch --name main-custom
+```
+
+- 기본 레이아웃으로 되돌리려면 `herdr-app do layout.switch --name main`을 실행하세요.
+- 심볼릭 링크로 연결된 파일은 저장해도 Herdr가 다시 읽지 않을 수 있습니다. 다른 레이아웃으로 바꿨다가 돌아오면 변경 내용이 적용됩니다.
+
 ## Mods
 
 ### [Agent Switcher (`agent-switcher`)](mods/agent-switcher/README.KR.md)
@@ -41,3 +56,11 @@ npm test
 `pane` 헤더의 경로를 클릭해 전체 경로를 클립보드에 복사하는 mod
 
 ![경로 클릭 전과 복사 완료 상태 예시](images/pane-cwd.svg)
+
+### [Tab Bar (`tab-bar`)](mods/tab-bar/README.KR.md)
+
+기본 탭 바에서 `+` 버튼을 없애고 **Links** 버튼을 추가한 mod
+
+### [Repo Links (`repo-links`)](mods/repo-links/README.KR.md)
+
+포커스된 pane의 GitHub 저장소와, `EDU-숫자` 브랜치일 때 Jira 이슈 링크를 보여 주는 사이드바 mod

@@ -28,6 +28,21 @@ npm test
 - If you move this repository, reinstall the symbolic links.
 - To add a new mod, create `mod.json` and `main.js` under `mods/<name>/`, then run the install command with the new mod's name.
 
+## Layout: `main-custom`
+
+[`layouts/main-custom.json`](layouts/main-custom.json) is a copy of the default `main` layout that uses `pane-cwd` as the pane header, `tab-bar` as the tab bar, and `repo-links` as a side panel.
+
+```sh
+npm run install-mod -- pane-cwd
+npm run install-mod -- tab-bar
+npm run install-mod -- repo-links
+ln -s "$PWD/layouts/main-custom.json" ~/.config/herdr-app/layouts/main-custom.json
+herdr-app do layout.switch --name main-custom
+```
+
+- To go back to the default layout, run `herdr-app do layout.switch --name main`.
+- Herdr may not reload linked files when you save them. Switch to another layout and back to load the changes.
+
 ## Mods
 
 ### [Agent Switcher (`agent-switcher`)](mods/agent-switcher/README.md)
@@ -41,3 +56,11 @@ A dialog mod that searches the agents on this machine and jumps straight to one.
 A mod that copies the full path to the clipboard when you click the path in the `pane` header.
 
 ![Before clicking the path and after copying](images/pane-cwd.svg)
+
+### [Tab Bar (`tab-bar`)](mods/tab-bar/README.md)
+
+A copy of the default tab bar with the `+` button removed and a **Links** button added.
+
+### [Repo Links (`repo-links`)](mods/repo-links/README.md)
+
+A side panel with the focused pane's GitHub repository and, for `EDU-<number>` branches, the Jira issue.
