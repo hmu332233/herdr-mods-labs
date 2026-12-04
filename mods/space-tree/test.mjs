@@ -1,0 +1,148 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+
+const source = await readFile(new URL("./main.js", import.meta.url), "utf8");
+const logic = source.slice(source.indexOf("export function spaceCwd"), source.indexOf("function programIcon"));
+const { spaceCwd, parseRepoInfo, buildGroupedSpaces, groupedAgentOrder } = await import(
+  `data:text/javascript,${encodeURIComponent(logic)}`
+);
+
+const claude = { key: "claude", name: "Claude Code", icon: "icons/claude.svg", tint: false, shell: false, agent: true };
+const codex = { key: "codex", name: "Codex", icon: "icons/codex.svg", tint: true, shell: false, agent: true };
+const zsh = { key: "shell", name: "zsh", icon: "icons/shell.svg", tint: true, shell: true, agent: false };
+
+// 1. spaceCwd: prefers first pane's live cwd, falls back to space.folder
+assert.equal(
+  spaceCwd(
+    { id: "sp-1", folder: "/stale/worktree", tabs: ["tab-1", "tab-2"] },
+    [
+      { pane: "p0", tab: "tab-other", cwd: "/other/repo" },
+      { pane: "p1", tab: "tab-1", cwd: "" },
+      { pane: "p2", tab: "tab-2", cwd: "/live/herdr-mods-labs" },
+    ],
+  ),
+  "/live/herdr-mods-labs",
+);
+assert.equal(
+  spaceCwd(
+    { id: "sp-2", folder: "/fallback/folder", tabs: ["tab-3"] },
+    [{ pane: "p3", tab: "tab-3", cwd: "" }],
+  ),
+  "/fallback/folder",
+);
+assert.equal(spaceCwd({ id: "sp-3", folder: "/only/folder" }, []), "/only/folder");
+assert.equal(spaceCwd({ id: "sp-4" }, []), "");
+assert.equal(
+  spaceCwd(
+    { id: "sp-5", folder: "/stale/worktree", tabs: [{ id: "tb-1", name: "1" }, { id: "tb-2", name: "2" }] },
+    [{ pane: "p5", tab: "tb-1", cwd: "/live/actual-repo" }],
+  ),
+  "/live/actual-repo",
+);
+
+// 2. parseRepoInfo: standard .git, linked worktree common-dir, bare .git, invalid
+assert.deepEqual(parseRepoInfo("/repo/app/.git\n"), {
+  repoKey: "/repo/app/.git",
+  repoName: "app",
+});
+assert.deepEqual(parseRepoInfo("/repo/app/.git/\n"), {
+  repoKey: "/repo/app/.git",
+  repoName: "app",
+});
+assert.deepEqual(parseRepoInfo("/srv/git/bare-repo.git\n"), {
+  repoKey: "/srv/git/bare-repo.git",
+  repoName: "bare-repo",
+});
+assert.equal(parseRepoInfo(""), null);
+assert.equal(parseRepoInfo("   \n"), null);
+assert.equal(parseRepoInfo("/a/.git\n/b/.git\n"), null);
+assert.equal(parseRepoInfo(null), null);
+
+// 3. buildGroupedSpaces: 2+ spaces in same repo grouped, single-space repo solo, live cwd overrides stale folder
+const spaces = [
+  { id: "sp-main", name: "app", folder: "/repo/app", tabs: ["tab-1"], machine: null, branch: "main", active: true },
+  { id: "sp-shell", name: "scratch", folder: "/tmp/scratch", tabs: ["tab-shell"], machine: null, branch: null, active: false },
+  { id: "sp-wt", name: "app-feat", folder: "/repo/stale-other", tabs: ["tab-2"], machine: null, branch: "feat/tree", active: false },
+  { id: "sp-solo-repo", name: "solo-repo", folder: "/repo/solo", tabs: ["tab-3"], machine: null, branch: "fix/bug", active: false },
+];
+
+const panes = [
+  { pane: "p1", terminal: "t1", tab: "tab-1", cwd: "/repo/app", program: claude },
+  { pane: "p-zsh", terminal: "t-zsh", tab: "tab-shell", cwd: "/tmp/scratch", program: zsh },
+  // Live cwd moved into /repo/app-feat, overriding stale space.folder (/repo/stale-other)
+  { pane: "p2", terminal: "t2", tab: "tab-2", cwd: "/repo/app-feat", program: codex },
+  { pane: "p3", terminal: "t3", tab: "tab-3", cwd: "/repo/solo", program: claude },
+];
+
+const gitMap = new Map([
+  [":/repo/app", { repoKey: "/repo/app/.git", repoName: "app" }],
+  [":/repo/app-feat", { repoKey: "/repo/app/.git", repoName: "app" }],
+  [":/repo/stale-other", { repoKey: "/repo/other/.git", repoName: "other" }],
+  [":/repo/solo", { repoKey: "/repo/solo/.git", repoName: "solo" }],
+  [":/tmp/scratch", null],
+]);
+
+const agents = [
+  { address: "t1", pane: "p1", space: "sp-main", status: "working", pane_name: "Lead", program: claude, focused: true },
+  { address: "t2", pane: "p2", space: "sp-wt", status: "idle", title: "Worktree agent", program: codex, focused: false },
+  { address: "t3", pane: "p3", space: "sp-solo-repo", status: "blocked", title: "Solo fix", program: claude, focused: false },
+];
+
+const terminals = [
+  { address: "t1", state: "live", parent: null, name: "Lead", program: claude, status: "working" },
+  { address: "t-zsh", state: "live", parent: null, name: "zsh", program: zsh, status: null },
+  { address: "t10", state: "live", parent: "t1", name: "sub-agent", agent: "claude-code", program: claude, status: "working" },
+  { address: "t11", state: "live", parent: "t1", name: "build-log", program: zsh, status: null },
+  { address: "t12", state: "finished", parent: "t1", name: "done-old", agent: "claude-code", program: claude, status: "done" },
+  { address: "t13", state: "live", parent: "t10", name: "grandchild", agent: "codex", program: codex, status: "done" },
+];
+
+const groups = buildGroupedSpaces(spaces, agents, panes, terminals, gitMap);
+
+// sp-main and sp-wt share repo "app", sp-solo-repo gets its own repo label "solo"; sp-shell (non-git) -> solo
+assert.deepEqual(
+  groups.map(g => (g.kind === "group" ? [g.kind, g.label, g.entries.map(e => e.space.id)] : [g.kind, g.entry.space.id])),
+  [
+    ["group", "app", ["sp-main", "sp-wt"]],
+    ["solo", "sp-shell"],
+    ["group", "solo", ["sp-solo-repo"]],
+  ],
+);
+
+// Entries have only { space, agents } (no nestedWorktree)
+assert.equal("nestedWorktree" in groups[0].entries[0], false);
+assert.equal("nestedWorktree" in groups[0].entries[1], false);
+
+// Plain shell space has 0 agents
+assert.deepEqual(groups[1].entry.agents, []);
+
+// Main space agent has live hc run children (agent + shell) and grandchild; finished child ignored
+const mainEntry = groups[0].entries[0];
+assert.equal(mainEntry.agents.length, 1);
+const lead = mainEntry.agents[0];
+assert.equal(lead.id, "t1");
+assert.equal(lead.title, "Lead");
+assert.equal(lead.focused, true);
+assert.equal(lead.children.length, 2);
+
+const subAgent = lead.children[0];
+assert.equal(subAgent.id, "t10");
+assert.equal(subAgent.pane, null);
+assert.equal(subAgent.isAgent, true);
+assert.equal(subAgent.title, "sub-agent");
+assert.equal(subAgent.status, "working");
+assert.equal(subAgent.children.length, 1);
+assert.equal(subAgent.children[0].id, "t13");
+assert.equal(subAgent.children[0].isAgent, true);
+assert.equal(subAgent.children[0].status, "done");
+
+const subShell = lead.children[1];
+assert.equal(subShell.id, "t11");
+assert.equal(subShell.isAgent, false);
+assert.equal(subShell.title, "build-log");
+assert.equal(subShell.status, null);
+
+// 4. groupedAgentOrder follows rendered order (including agent children, excluding shell children)
+assert.deepEqual(groupedAgentOrder(groups), ["t1", "t10", "t13", "t2", "t3"]);
+
+console.log("space tree checks passed");
