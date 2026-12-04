@@ -53,7 +53,7 @@ herdr-app do layout.switch --name main-custom
 
 ### [Pane CWD (`pane-cwd`)](mods/pane-cwd/README.KR.md)
 
-`pane` 헤더의 경로를 클릭해 전체 경로를 클립보드에 복사하는 mod
+`pane` 헤더에 pane이 속한 space 이름을 보여주고, 경로를 클릭하면 전체 경로를 클립보드에 복사하는 mod
 
 ![경로 클릭 전과 복사 완료 상태 예시](images/pane-cwd.svg)
 

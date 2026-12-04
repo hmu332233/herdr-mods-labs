@@ -53,7 +53,7 @@ A dialog mod that searches the agents on this machine and jumps straight to one.
 
 ### [Pane CWD (`pane-cwd`)](mods/pane-cwd/README.md)
 
-A mod that copies the full path to the clipboard when you click the path in the `pane` header.
+A mod that shows the pane's space name in the `pane` header and copies the full path to the clipboard when you click the path.
 
 ![Before clicking the path and after copying](images/pane-cwd.svg)
 
