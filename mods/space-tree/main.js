@@ -1,6 +1,6 @@
 import { View, div, image, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { spaces, agents, panes, terminals, shared, run, theme, exec, checking, setAgentOrder, openOverlay } from "herdr";
+import { spaces, agents, panes, terminals, shared, setShared, run, theme, exec, checking, setAgentOrder, openOverlay, props } from "herdr";
 
 const SPACE_PALETTE = ["ansi4", "ansi2", "ansi5", "ansi3", "ansi6", "ansi1"];
 
@@ -21,20 +21,26 @@ function gitKey(space, cwd) {
 
 export function parseRepoInfo(stdout) {
   if (typeof stdout !== "string") return null;
-  const raw = stdout.trim();
-  if (!raw || /[\r\n]/.test(raw)) return null;
-  const repoKey = raw.replace(/\/+$/, "");
-  if (!repoKey) return null;
-  const isDotGit = repoKey.endsWith("/.git");
-  const target = isDotGit ? repoKey.slice(0, -5) : repoKey;
+  const lines = stdout.trim().split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+  if (lines.length === 0 || lines.length > 2) return null;
+  const gitDir = lines[0].replace(/\/+$/, "");
+  const commonDir = (lines.length === 2 ? lines[1] : lines[0]).replace(/\/+$/, "");
+  if (!commonDir) return null;
+  const isDotGit = commonDir.endsWith("/.git");
+  const target = isDotGit ? commonDir.slice(0, -5) : commonDir;
   const base = target.slice(target.lastIndexOf("/") + 1);
   const repoName = isDotGit ? base : base.replace(/\.git$/, "");
   if (!repoName) return null;
-  return { repoKey, repoName };
+  return {
+    repoKey: commonDir,
+    repoName,
+    isWorktree: lines.length === 2 && gitDir !== commonDir,
+  };
 }
 
-export function buildGroupedSpaces(allSpaces, allAgents, allPanes, allTerminals = [], gitMap = null) {
+export function buildGroupedSpaces(allSpaces, allAgents, allPanes, allTerminals = [], gitMap = null, options = {}) {
   const spaceList = allSpaces ?? [];
+  const showAllPanes = Boolean(options?.showAllPanes);
 
   const paneAddresses = new Set();
   const agentsBySpace = new Map();
@@ -44,8 +50,14 @@ export function buildGroupedSpaces(allSpaces, allAgents, allPanes, allTerminals 
     list.push(a);
     agentsBySpace.set(a.space, list);
   }
+  const panesByTab = new Map();
   for (const p of allPanes ?? []) {
     if (p.terminal) paneAddresses.add(p.terminal);
+    if (p.tab) {
+      const list = panesByTab.get(p.tab) ?? [];
+      list.push(p);
+      panesByTab.set(p.tab, list);
+    }
   }
 
   const childrenByParent = new Map();
@@ -78,26 +90,83 @@ export function buildGroupedSpaces(allSpaces, allAgents, allPanes, allTerminals 
     return out;
   }
 
+  function toAgentItem(a) {
+    return {
+      id: a.address || a.pane,
+      address: a.address ?? null,
+      pane: a.pane ?? null,
+      isAgent: true,
+      title: a.pane_name || a.title || a.program?.name || a.app || "Agent",
+      program: a.program ?? null,
+      status: a.status ?? "idle",
+      focused: Boolean(a.focused),
+      children: a.address ? collectChildren(a.address, new Set([a.address])) : [],
+    };
+  }
+
+  function toPaneItem(p) {
+    return {
+      id: p.terminal || p.pane,
+      address: p.terminal ?? null,
+      pane: p.pane ?? null,
+      isAgent: Boolean(p.program?.agent || p.status),
+      title: p.name || p.title || p.program?.name || p.mod || p.app || "Pane",
+      program: p.program ?? null,
+      status: p.status ?? null,
+      focused: Boolean(p.focused),
+      children: p.terminal ? collectChildren(p.terminal, new Set([p.terminal])) : [],
+    };
+  }
+
+  function buildSpaceItems(space) {
+    const spaceAgents = agentsBySpace.get(space.id) ?? [];
+    if (!showAllPanes) {
+      return spaceAgents.map(toAgentItem);
+    }
+
+    const agentByPane = new Map();
+    const agentByAddress = new Map();
+    for (const a of spaceAgents) {
+      if (a.pane) agentByPane.set(a.pane, a);
+      if (a.address) agentByAddress.set(a.address, a);
+    }
+
+    const emittedAgents = new Set();
+    const out = [];
+    for (const tab of space.tabs ?? []) {
+      const tabId = typeof tab === "string" ? tab : tab?.id;
+      if (!tabId) continue;
+      for (const p of panesByTab.get(tabId) ?? []) {
+        const matchedAgent = (p.pane && agentByPane.get(p.pane)) || (p.terminal && agentByAddress.get(p.terminal)) || null;
+        if (matchedAgent) {
+          if (!emittedAgents.has(matchedAgent)) {
+            emittedAgents.add(matchedAgent);
+            out.push(toAgentItem(matchedAgent));
+          }
+        } else {
+          out.push(toPaneItem(p));
+        }
+      }
+    }
+    for (const a of spaceAgents) {
+      if (!emittedAgents.has(a)) {
+        out.push(toAgentItem(a));
+      }
+    }
+    return out;
+  }
+
   const items = [];
   const groupBuckets = new Map();
   for (const space of spaceList) {
-    const entry = {
-      space,
-      agents: (agentsBySpace.get(space.id) ?? []).map(a => ({
-        id: a.address || a.pane,
-        address: a.address ?? null,
-        pane: a.pane ?? null,
-        isAgent: true,
-        title: a.pane_name || a.title || a.program?.name || a.app || "Agent",
-        program: a.program ?? null,
-        status: a.status ?? "idle",
-        focused: Boolean(a.focused),
-        children: a.address ? collectChildren(a.address, new Set([a.address])) : [],
-      })),
-    };
     const cwd = spaceCwd(space, allPanes);
     const key = gitKey(space, cwd);
     const repoInfo = gitMap && key ? gitMap.get(key) : null;
+    const entry = {
+      space,
+      agents: buildSpaceItems(space),
+      isWorktree: Boolean(repoInfo?.isWorktree),
+    };
     const groupKey = repoInfo ? `${space.machine ?? ""}:${repoInfo.repoKey}` : null;
     items.push({ entry, groupKey, repoInfo });
     if (groupKey) {
@@ -180,6 +249,8 @@ export default class SpaceTree extends View {
     this.foldedSubs = new Set();
     this.gitCache = new Map();
     this.pendingGit = new Set();
+    const saved = shared("space-tree.showAllPanes");
+    this.showAllPanes = typeof saved === "boolean" ? saved : Boolean(_props?.showAllPanes ?? props()?.showAllPanes);
     if (!checking()) this.ensureGitInfo(spaces(), panes(), cx);
   }
 
@@ -194,7 +265,7 @@ export default class SpaceTree extends View {
         try {
           const r = await exec(
             "git",
-            ["rev-parse", "--path-format=absolute", "--git-common-dir"],
+            ["rev-parse", "--path-format=absolute", "--git-dir", "--git-common-dir"],
             { cwd, on: space.machine, timeout: 4000 },
           );
           this.gitCache.set(key, r.code === 0 ? parseRepoInfo(r.stdout) : null);
@@ -211,6 +282,12 @@ export default class SpaceTree extends View {
   toggleSubFold(id, cx) {
     if (this.foldedSubs.has(id)) this.foldedSubs.delete(id);
     else this.foldedSubs.add(id);
+    cx.notify();
+  }
+
+  toggleShowAllPanes(cx) {
+    this.showAllPanes = !this.showAllPanes;
+    setShared("space-tree.showAllPanes", this.showAllPanes);
     cx.notify();
   }
 
@@ -274,8 +351,9 @@ export default class SpaceTree extends View {
       .when(a.focused, el => el.bg(t.selected))
       .hover(s => s.bg(a.focused ? t.selected : t.hover))
       .on_click(() => {
-        if (a.address) run("agent.focus", { terminal: a.address });
+        if (a.isAgent && a.address) run("agent.focus", { terminal: a.address });
         else if (a.pane) run("pane.focus", { pane: a.pane });
+        else if (a.address) run("pane.focus", { terminal: a.address });
       })
       .on_mouse_down("right", (_e, cx) => {
         cx.stop_propagation();
@@ -324,10 +402,19 @@ export default class SpaceTree extends View {
   }
 
   renderSpace(entry, index, colors, t) {
-    const { space, agents: spaceAgents } = entry;
+    const { space, agents: spaceAgents, isWorktree } = entry;
     const token = colors[space.id] ?? SPACE_PALETTE[index % SPACE_PALETTE.length];
     const fill = t[token] ?? t.accent;
     const showBranch = Boolean(space.branch && space.branch !== "main" && space.branch !== "master");
+    const marker = isWorktree
+      ? svg("mods/space-tree/worktree.svg").size(12).flex_none().text_color(fill).opacity(space.active ? 1 : 0.8)
+      : div()
+          .size(12)
+          .flex_none()
+          .flex()
+          .items_center()
+          .justify_center()
+          .child(div().size(9).rounded(3).bg(fill).opacity(space.active ? 1 : 0.8));
 
     return v_flex()
       .gap(1)
@@ -352,7 +439,7 @@ export default class SpaceTree extends View {
             props: { menu: "space", space: space.id },
           });
         })
-        .child(div().size(9).flex_none().rounded(3).bg(fill).opacity(space.active ? 1 : 0.8))
+        .child(marker)
         .child(div()
           .flex_1()
           .min_w(0)
@@ -386,7 +473,9 @@ export default class SpaceTree extends View {
 
     this.ensureGitInfo(allSpaces, allPanes, cx);
 
-    const groups = buildGroupedSpaces(allSpaces, allAgents, allPanes, allTerminals, this.gitCache);
+    const groups = buildGroupedSpaces(allSpaces, allAgents, allPanes, allTerminals, this.gitCache, {
+      showAllPanes: this.showAllPanes,
+    });
     setAgentOrder(groupedAgentOrder(groups));
 
     let spaceIndex = 0;
@@ -404,7 +493,7 @@ export default class SpaceTree extends View {
         .items_center()
         .child(div().flex_1().min_w(0).truncate().text_size(11).font_semibold().text_color(t.dim).child("Spaces"))
         .child(div()
-          .id("space-new")
+          .id("space-tree-toggle-panes")
           .size(20)
           .flex_none()
           .flex()
@@ -412,11 +501,11 @@ export default class SpaceTree extends View {
           .justify_center()
           .rounded(4)
           .cursor_pointer()
-          .text_size(14)
-          .text_color(t.dim)
-          .hover(s => s.text_color(t.foreground))
-          .on_click(() => run("space.new"))
-          .child("+")))
+          .when(this.showAllPanes, el => el.bg(t.selected).text_color(t.foreground))
+          .when(!this.showAllPanes, el => el.text_color(t.dim))
+          .hover(s => s.bg(this.showAllPanes ? t.selected : t.hover).text_color(t.foreground))
+          .on_click((_e, cx) => this.toggleShowAllPanes(cx))
+          .child(svg("mods/space-tree/terminal.svg").size(14))))
       .child(v_flex()
         .id("space-tree-list")
         .flex_1()

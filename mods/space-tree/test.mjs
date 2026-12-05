@@ -44,18 +44,31 @@ assert.equal(
 assert.deepEqual(parseRepoInfo("/repo/app/.git\n"), {
   repoKey: "/repo/app/.git",
   repoName: "app",
+  isWorktree: false,
 });
 assert.deepEqual(parseRepoInfo("/repo/app/.git/\n"), {
   repoKey: "/repo/app/.git",
   repoName: "app",
+  isWorktree: false,
+});
+assert.deepEqual(parseRepoInfo("/repo/app/.git\n/repo/app/.git\n"), {
+  repoKey: "/repo/app/.git",
+  repoName: "app",
+  isWorktree: false,
+});
+assert.deepEqual(parseRepoInfo("/repo/app/.git/worktrees/feat\n/repo/app/.git\n"), {
+  repoKey: "/repo/app/.git",
+  repoName: "app",
+  isWorktree: true,
 });
 assert.deepEqual(parseRepoInfo("/srv/git/bare-repo.git\n"), {
   repoKey: "/srv/git/bare-repo.git",
   repoName: "bare-repo",
+  isWorktree: false,
 });
 assert.equal(parseRepoInfo(""), null);
 assert.equal(parseRepoInfo("   \n"), null);
-assert.equal(parseRepoInfo("/a/.git\n/b/.git\n"), null);
+assert.equal(parseRepoInfo("/a/.git\n/b/.git\n/c/.git\n"), null);
 assert.equal(parseRepoInfo(null), null);
 
 // 3. buildGroupedSpaces: 2+ spaces in same repo grouped, single-space repo solo, live cwd overrides stale folder
@@ -75,10 +88,10 @@ const panes = [
 ];
 
 const gitMap = new Map([
-  [":/repo/app", { repoKey: "/repo/app/.git", repoName: "app" }],
-  [":/repo/app-feat", { repoKey: "/repo/app/.git", repoName: "app" }],
-  [":/repo/stale-other", { repoKey: "/repo/other/.git", repoName: "other" }],
-  [":/repo/solo", { repoKey: "/repo/solo/.git", repoName: "solo" }],
+  [":/repo/app", { repoKey: "/repo/app/.git", repoName: "app", isWorktree: false }],
+  [":/repo/app-feat", { repoKey: "/repo/app/.git", repoName: "app", isWorktree: true }],
+  [":/repo/stale-other", { repoKey: "/repo/other/.git", repoName: "other", isWorktree: false }],
+  [":/repo/solo", { repoKey: "/repo/solo/.git", repoName: "solo", isWorktree: false }],
   [":/tmp/scratch", null],
 ]);
 
@@ -109,9 +122,12 @@ assert.deepEqual(
   ],
 );
 
-// Entries have only { space, agents } (no nestedWorktree)
+// Entries propagate isWorktree from gitMap (no nestedWorktree)
 assert.equal("nestedWorktree" in groups[0].entries[0], false);
 assert.equal("nestedWorktree" in groups[0].entries[1], false);
+assert.equal(groups[0].entries[0].isWorktree, false);
+assert.equal(groups[0].entries[1].isWorktree, true);
+assert.equal(groups[1].entry.isWorktree, false);
 
 // Plain shell space has 0 agents
 assert.deepEqual(groups[1].entry.agents, []);
@@ -144,5 +160,39 @@ assert.equal(subShell.status, null);
 
 // 4. groupedAgentOrder follows rendered order (including agent children, excluding shell children)
 assert.deepEqual(groupedAgentOrder(groups), ["t1", "t10", "t13", "t2", "t3"]);
+
+// 5. showAllPanes: includes non-agent shell panes and mod panes without duplicating agents
+const panesWithExtras = [
+  ...panes,
+  { pane: "p1-shell", terminal: "t1-shell", tab: "tab-1", name: "dev-server", title: "zsh", cwd: "/repo/app", program: zsh, focused: false },
+  { pane: "p-mod", terminal: null, mod: "notes", tab: "tab-shell", name: null, title: "Notes", cwd: null, program: null, focused: true },
+];
+const allPaneGroups = buildGroupedSpaces(spaces, agents, panesWithExtras, terminals, gitMap, { showAllPanes: true });
+
+// sp-main now has its agent (not duplicated) + its shell pane
+const mainAllItems = allPaneGroups[0].entries[0].agents;
+assert.deepEqual(
+  mainAllItems.map(i => [i.id, i.pane, i.isAgent, i.title]),
+  [
+    ["t1", "p1", true, "Lead"],
+    ["t1-shell", "p1-shell", false, "dev-server"],
+  ],
+);
+
+// sp-shell now has both its zsh pane and its mod pane
+const shellAllItems = allPaneGroups[1].entry.agents;
+assert.deepEqual(
+  shellAllItems.map(i => [i.id, i.pane, i.isAgent, i.title, i.focused]),
+  [
+    ["t-zsh", "p-zsh", false, "zsh", false],
+    ["p-mod", "p-mod", false, "Notes", true],
+  ],
+);
+
+// groupedAgentOrder still includes only agents even when showAllPanes is enabled
+assert.deepEqual(groupedAgentOrder(allPaneGroups), ["t1", "t10", "t13", "t2", "t3"]);
+
+// 6. '+' new space button is removed from header
+assert.equal(source.includes('id("space-new")'), false);
 
 console.log("space tree checks passed");
