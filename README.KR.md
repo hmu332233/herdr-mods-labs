@@ -68,3 +68,7 @@ herdr-app do layout.switch --name main-custom
 포커스된 pane의 GitHub 저장소와, `EDU-숫자` 브랜치일 때 Jira 이슈 링크를 보여 주는 사이드바 mod
 
 ![GitHub 저장소와 Jira 이슈 링크 패널 예시](images/repo-links.svg)
+
+### [Tmux Prefix (`tmux-prefix`)](mods/tmux-prefix/README.KR.md)
+
+space, tab, pane 제어와 보조 명령을 실행하는 `Ctrl+Q` prefix 팝업 mod

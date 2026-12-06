@@ -68,3 +68,7 @@ A copy of the default tab bar with the `+` button removed and a **Links** button
 A side panel with the focused pane's GitHub repository and, for `EDU-<number>` branches, the Jira issue.
 
 ![GitHub repository and Jira issue links panel](images/repo-links.svg)
+
+### [Tmux Prefix (`tmux-prefix`)](mods/tmux-prefix/README.md)
+
+A `Ctrl+Q` prefix popup for spaces, tabs, panes, and helper commands.
