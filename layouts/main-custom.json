@@ -210,6 +210,26 @@
           }
         }
       }
+    },
+    "space_tree_size": {
+      "kind": "choice",
+      "label": "Space tree size",
+      "description": "Density of the space tree sidebar.",
+      "default": "compact",
+      "choices": [
+        {
+          "value": "compact",
+          "label": "Compact"
+        },
+        {
+          "value": "comfortable",
+          "label": "Comfortable"
+        },
+        {
+          "value": "large",
+          "label": "Large"
+        }
+      ]
     }
   },
   "preview": "mods/sheet-tabs/preview.svg",

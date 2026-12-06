@@ -1,8 +1,138 @@
 import { View, div, image, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { spaces, agents, panes, terminals, shared, setShared, run, theme, exec, checking, setAgentOrder, openOverlay, props } from "herdr";
+import { spaces, agents, panes, terminals, shared, setShared, run, theme, exec, checking, setAgentOrder, openOverlay, props, layoutOptions } from "herdr";
 
 const SPACE_PALETTE = ["ansi4", "ansi2", "ansi5", "ansi3", "ansi6", "ansi1"];
+
+const SIZE_PRESETS = {
+  compact: {
+    headerH: 28,
+    headerPx: 12,
+    headerText: 11,
+    toggleBox: 20,
+    toggleIcon: 14,
+    listPx: 6,
+    listGap: 1,
+    groupLabelText: 10.5,
+    groupLabelPt: 2,
+    groupLabelPb: 2,
+    spaceH: 30,
+    spacePx: 8,
+    spaceGap: 9,
+    spaceRadius: 7,
+    spaceText: 13,
+    markerBox: 12,
+    dotSize: 9,
+    worktreeIcon: 12,
+    branchText: 11,
+    branchMaxW: 82,
+    agentIndentMl: 12,
+    agentIndentPl: 10,
+    agentH: 25,
+    agentPx: 7,
+    agentGap: 7,
+    agentRadius: 6,
+    agentIcon: 14,
+    agentText: 12,
+    foldText: 10,
+    childIndentMl: 10,
+    childIndentPl: 9,
+    childH: 23,
+    childPx: 6,
+    childGap: 6,
+    childRadius: 5,
+    childIcon: 12,
+    childText: 11.5,
+    spinner: 11,
+    statusDot: 6,
+  },
+  comfortable: {
+    headerH: 34,
+    headerPx: 12,
+    headerText: 12,
+    toggleBox: 24,
+    toggleIcon: 16,
+    listPx: 8,
+    listGap: 2,
+    groupLabelText: 11.5,
+    groupLabelPt: 4,
+    groupLabelPb: 3,
+    spaceH: 36,
+    spacePx: 9,
+    spaceGap: 10,
+    spaceRadius: 8,
+    spaceText: 14,
+    markerBox: 14,
+    dotSize: 10,
+    worktreeIcon: 14,
+    branchText: 12,
+    branchMaxW: 96,
+    agentIndentMl: 14,
+    agentIndentPl: 12,
+    agentH: 30,
+    agentPx: 8,
+    agentGap: 8,
+    agentRadius: 7,
+    agentIcon: 16,
+    agentText: 13,
+    foldText: 11,
+    childIndentMl: 12,
+    childIndentPl: 10,
+    childH: 27,
+    childPx: 7,
+    childGap: 7,
+    childRadius: 6,
+    childIcon: 14,
+    childText: 12.5,
+    spinner: 12,
+    statusDot: 7,
+  },
+  large: {
+    headerH: 38,
+    headerPx: 14,
+    headerText: 13,
+    toggleBox: 26,
+    toggleIcon: 17,
+    listPx: 10,
+    listGap: 3,
+    groupLabelText: 12,
+    groupLabelPt: 6,
+    groupLabelPb: 4,
+    spaceH: 40,
+    spacePx: 10,
+    spaceGap: 11,
+    spaceRadius: 8,
+    spaceText: 15,
+    markerBox: 16,
+    dotSize: 11,
+    worktreeIcon: 15,
+    branchText: 12.5,
+    branchMaxW: 110,
+    agentIndentMl: 16,
+    agentIndentPl: 13,
+    agentH: 34,
+    agentPx: 9,
+    agentGap: 9,
+    agentRadius: 7,
+    agentIcon: 18,
+    agentText: 14,
+    foldText: 11.5,
+    childIndentMl: 14,
+    childIndentPl: 12,
+    childH: 30,
+    childPx: 8,
+    childGap: 8,
+    childRadius: 6,
+    childIcon: 15,
+    childText: 13,
+    spinner: 13,
+    statusDot: 7,
+  },
+};
+
+export function resolveSizePreset(name) {
+  return SIZE_PRESETS[name] ?? SIZE_PRESETS.compact;
+}
 
 export function spaceCwd(space, allPanes) {
   const tabs = space?.tabs;
@@ -231,15 +361,15 @@ function programIcon(program, size, color) {
     : image(program.icon).w(size).h(size).flex_none();
 }
 
-function statusMark(status, t) {
+function statusMark(status, t, sz) {
   if (status === "working") {
-    return svg("mods/workspace-chrome/spinner.svg").size(11).flex_none().text_color(t.working).spin(900);
+    return svg("mods/workspace-chrome/spinner.svg").size(sz.spinner).flex_none().text_color(t.working).spin(900);
   }
   if (status === "blocked") {
-    return div().size(6).flex_none().rounded(3).bg(t.blocked);
+    return div().size(sz.statusDot).flex_none().rounded(sz.statusDot / 2).bg(t.blocked);
   }
   if (status === "done") {
-    return div().size(6).flex_none().rounded(3).bg(t.done);
+    return div().size(sz.statusDot).flex_none().rounded(sz.statusDot / 2).bg(t.done);
   }
   return null;
 }
@@ -291,15 +421,15 @@ export default class SpaceTree extends View {
     cx.notify();
   }
 
-  renderChild(child, t) {
-    const mark = statusMark(child.status, t);
+  renderChild(child, t, sz) {
+    const mark = statusMark(child.status, t, sz);
     const row = h_flex()
       .id(`child-${child.id}`)
-      .h(23)
-      .px(6)
-      .gap(6)
+      .h(sz.childH)
+      .px(sz.childPx)
+      .gap(sz.childGap)
       .items_center()
-      .rounded(5)
+      .rounded(sz.childRadius)
       .cursor_pointer()
       .hover(s => s.bg(t.hover))
       .on_click(() => {
@@ -315,38 +445,38 @@ export default class SpaceTree extends View {
           props: { tab: "pane", target: { pane: null, terminal: child.address } },
         });
       })
-      .child(programIcon(child.program, 12, t.dim))
-      .child(div().flex_1().min_w(0).truncate().text_size(11.5).text_color(t.dim).child(child.title))
+      .child(programIcon(child.program, sz.childIcon, t.dim))
+      .child(div().flex_1().min_w(0).truncate().text_size(sz.childText).text_color(t.dim).child(child.title))
       .when(Boolean(mark), el => el.child(mark));
 
     if (!child.children.length) return row;
 
     return v_flex()
-      .gap(1)
+      .gap(sz.listGap)
       .child(row)
       .child(v_flex()
-        .ml(10)
-        .pl(9)
+        .ml(sz.childIndentMl)
+        .pl(sz.childIndentPl)
         .border_l(1)
         .border_color(t.border)
-        .gap(1)
+        .gap(sz.listGap)
         .mt(1)
         .mb(2)
-        .children(child.children.map(grandchild => this.renderChild(grandchild, t))));
+        .children(child.children.map(grandchild => this.renderChild(grandchild, t, sz))));
   }
 
-  renderAgent(a, t) {
+  renderAgent(a, t, sz) {
     const hasChildren = a.children.length > 0;
     const folded = this.foldedSubs.has(a.id);
-    const mark = statusMark(a.status, t);
+    const mark = statusMark(a.status, t, sz);
 
     const row = h_flex()
       .id(`agent-${a.id}`)
-      .h(25)
-      .px(7)
-      .gap(7)
+      .h(sz.agentH)
+      .px(sz.agentPx)
+      .gap(sz.agentGap)
       .items_center()
-      .rounded(6)
+      .rounded(sz.agentRadius)
       .cursor_pointer()
       .when(a.focused, el => el.bg(t.selected))
       .hover(s => s.bg(a.focused ? t.selected : t.hover))
@@ -365,8 +495,8 @@ export default class SpaceTree extends View {
           props: { tab: "pane", target: { pane: a.pane, terminal: a.address } },
         });
       })
-      .child(programIcon(a.program, 14, a.focused ? t.foreground : t.muted))
-      .child(div().flex_1().min_w(0).truncate().text_size(12).text_color(a.focused ? t.foreground : t.muted).child(a.title))
+      .child(programIcon(a.program, sz.agentIcon, a.focused ? t.foreground : t.muted))
+      .child(div().flex_1().min_w(0).truncate().text_size(sz.agentText).text_color(a.focused ? t.foreground : t.muted).child(a.title))
       .when(hasChildren, el => el.child(
         div()
           .id(`fold-${a.id}`)
@@ -374,7 +504,7 @@ export default class SpaceTree extends View {
           .px(5)
           .rounded(4)
           .bg(t.hover)
-          .text_size(10)
+          .text_size(sz.foldText)
           .text_color(t.dim)
           .hover(s => s.text_color(t.foreground))
           .on_click((_e, cx) => {
@@ -388,43 +518,43 @@ export default class SpaceTree extends View {
     if (!hasChildren || folded) return row;
 
     return v_flex()
-      .gap(1)
+      .gap(sz.listGap)
       .child(row)
       .child(v_flex()
-        .ml(10)
-        .pl(9)
+        .ml(sz.childIndentMl)
+        .pl(sz.childIndentPl)
         .border_l(1)
         .border_color(t.border)
-        .gap(1)
+        .gap(sz.listGap)
         .mt(1)
         .mb(2)
-        .children(a.children.map(child => this.renderChild(child, t))));
+        .children(a.children.map(child => this.renderChild(child, t, sz))));
   }
 
-  renderSpace(entry, index, colors, t) {
+  renderSpace(entry, index, colors, t, sz) {
     const { space, agents: spaceAgents, isWorktree } = entry;
     const token = colors[space.id] ?? SPACE_PALETTE[index % SPACE_PALETTE.length];
     const fill = t[token] ?? t.accent;
     const showBranch = Boolean(space.branch && space.branch !== "main" && space.branch !== "master");
     const marker = isWorktree
-      ? svg("mods/space-tree/worktree.svg").size(12).flex_none().text_color(fill).opacity(space.active ? 1 : 0.8)
+      ? svg("mods/space-tree/worktree.svg").size(sz.worktreeIcon).flex_none().text_color(fill).opacity(space.active ? 1 : 0.8)
       : div()
-          .size(12)
+          .size(sz.markerBox)
           .flex_none()
           .flex()
           .items_center()
           .justify_center()
-          .child(div().size(9).rounded(3).bg(fill).opacity(space.active ? 1 : 0.8));
+          .child(div().size(sz.dotSize).rounded(3).bg(fill).opacity(space.active ? 1 : 0.8));
 
     return v_flex()
-      .gap(1)
+      .gap(sz.listGap)
       .child(h_flex()
         .id(`space-${space.id}`)
-        .h(30)
-        .px(8)
-        .gap(9)
+        .h(sz.spaceH)
+        .px(sz.spacePx)
+        .gap(sz.spaceGap)
         .items_center()
-        .rounded(7)
+        .rounded(sz.spaceRadius)
         .cursor_pointer()
         .when(space.active, el => el.bg(t.selected))
         .hover(s => s.bg(space.active ? t.selected : t.hover))
@@ -444,27 +574,28 @@ export default class SpaceTree extends View {
           .flex_1()
           .min_w(0)
           .truncate()
-          .text_size(13)
+          .text_size(sz.spaceText)
           .text_color(space.active ? t.foreground : t.muted)
           .when(space.active, el => el.font_medium())
           .child(space.name))
         .when(showBranch, el => el.child(
-          div().flex_none().max_w(82).truncate().text_size(11).text_color(t.dim).child(space.branch),
+          div().flex_none().max_w(sz.branchMaxW).truncate().text_size(sz.branchText).text_color(t.dim).child(space.branch),
         )))
       .when(spaceAgents.length > 0, el => el.child(
         v_flex()
-          .ml(12)
-          .pl(10)
+          .ml(sz.agentIndentMl)
+          .pl(sz.agentIndentPl)
           .border_l(1)
           .border_color(t.border)
-          .gap(1)
+          .gap(sz.listGap)
           .mb(4)
-          .children(spaceAgents.map(a => this.renderAgent(a, t))),
+          .children(spaceAgents.map(a => this.renderAgent(a, t, sz))),
       ));
   }
 
   render(cx) {
     const t = theme();
+    const sz = resolveSizePreset(layoutOptions()?.space_tree_size ?? props()?.size);
     const allSpaces = spaces();
     const allAgents = agents();
     const allPanes = panes();
@@ -487,14 +618,14 @@ export default class SpaceTree extends View {
       .bg(t.chrome)
       .text_color(t.foreground)
       .child(h_flex()
-        .h(28)
+        .h(sz.headerH)
         .flex_none()
-        .px(12)
+        .px(sz.headerPx)
         .items_center()
-        .child(div().flex_1().min_w(0).truncate().text_size(11).font_semibold().text_color(t.dim).child("Spaces"))
+        .child(div().flex_1().min_w(0).truncate().text_size(sz.headerText).font_semibold().text_color(t.dim).child("Spaces"))
         .child(div()
           .id("space-tree-toggle-panes")
-          .size(20)
+          .size(sz.toggleBox)
           .flex_none()
           .flex()
           .items_center()
@@ -505,27 +636,27 @@ export default class SpaceTree extends View {
           .when(!this.showAllPanes, el => el.text_color(t.dim))
           .hover(s => s.bg(this.showAllPanes ? t.selected : t.hover).text_color(t.foreground))
           .on_click((_e, cx) => this.toggleShowAllPanes(cx))
-          .child(svg("mods/space-tree/terminal.svg").size(14))))
+          .child(svg("mods/space-tree/terminal.svg").size(sz.toggleIcon))))
       .child(v_flex()
         .id("space-tree-list")
         .flex_1()
         .min_h(0)
         .overflow_y_scrollbar()
-        .px(6)
+        .px(sz.listPx)
         .pb(8)
-        .gap(1)
-        .when(groups.length === 0, el => el.child(div().px(8).py(8).text_size(12).text_color(t.dim).child("No spaces")))
+        .gap(sz.listGap)
+        .when(groups.length === 0, el => el.child(div().px(8).py(8).text_size(sz.agentText).text_color(t.dim).child("No spaces")))
         .children(groups.map((g, idx) => {
           const prev = idx > 0 ? groups[idx - 1] : null;
           if (g.kind === "group") {
             return v_flex()
-              .gap(1)
+              .gap(sz.listGap)
               .mb(4)
               .when(Boolean(prev), el => el.mt(4).pt(4).border_t(1).border_color(t.border))
-              .child(div().px(8).pt(2).pb(2).text_size(10.5).font_semibold().text_color(t.dim).truncate().child(g.label))
-              .children(g.entries.map(entry => this.renderSpace(entry, spaceIndex++, colors, t)));
+              .child(div().px(sz.spacePx).pt(sz.groupLabelPt).pb(sz.groupLabelPb).text_size(sz.groupLabelText).font_semibold().text_color(t.dim).truncate().child(g.label))
+              .children(g.entries.map(entry => this.renderSpace(entry, spaceIndex++, colors, t, sz)));
           }
-          const el = this.renderSpace(g.entry, spaceIndex++, colors, t);
+          const el = this.renderSpace(g.entry, spaceIndex++, colors, t, sz);
           if (prev?.kind === "group") {
             return v_flex().mt(4).pt(4).border_t(1).border_color(t.border).child(el);
           }

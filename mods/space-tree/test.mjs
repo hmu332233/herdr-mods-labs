@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
 const source = await readFile(new URL("./main.js", import.meta.url), "utf8");
-const logic = source.slice(source.indexOf("export function spaceCwd"), source.indexOf("function programIcon"));
-const { spaceCwd, parseRepoInfo, buildGroupedSpaces, groupedAgentOrder } = await import(
+const logic = source.slice(source.indexOf("const SIZE_PRESETS"), source.indexOf("function programIcon"));
+const { resolveSizePreset, spaceCwd, parseRepoInfo, buildGroupedSpaces, groupedAgentOrder } = await import(
   `data:text/javascript,${encodeURIComponent(logic)}`
 );
 
@@ -194,5 +194,14 @@ assert.deepEqual(groupedAgentOrder(allPaneGroups), ["t1", "t10", "t13", "t2", "t
 
 // 6. '+' new space button is removed from header
 assert.equal(source.includes('id("space-new")'), false);
+
+// 7. resolveSizePreset: compact default, comfortable & large scale up monotonically
+const compact = resolveSizePreset("compact");
+const comfortable = resolveSizePreset("comfortable");
+const large = resolveSizePreset("large");
+assert.deepEqual(resolveSizePreset(undefined), compact);
+assert.deepEqual(resolveSizePreset("unknown"), compact);
+assert.ok(compact.spaceH < comfortable.spaceH && comfortable.spaceH < large.spaceH);
+assert.ok(compact.agentText < comfortable.agentText && comfortable.agentText < large.agentText);
 
 console.log("space tree checks passed");
