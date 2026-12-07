@@ -101,7 +101,8 @@ export default class Pane extends View {
     if (!p) return div();
     const t = theme();
     const pane = p.pane;
-    const icon = programIcon(p.program, t.dim);
+    const active = Boolean(p.focused);
+    const icon = programIcon(p.program, active ? t.accent : t.dim);
     const space = spaceName(p);
     const status = statusMark(p.status, t);
     const bottom = paneFrame(layout())?.header?.position === "bottom";
@@ -112,16 +113,19 @@ export default class Pane extends View {
       .px(10)
       .gap(8)
       .items_center()
-      .bg(t.background)
-      .when(bottom, el => el.border_t(1))
-      .when(!bottom, el => el.border_b(1))
-      .border_color(t.border)
+      .bg(active ? t.selected : t.background)
+      .when(bottom, el => el.border_t(active ? 2 : 1))
+      .when(!bottom, el => el.border_b(active ? 2 : 1))
+      .border_color(active ? t.accent : t.border)
       .text_size(12)
       .on_hover((hovered, cx) => { this.hovered = hovered; cx.notify(); })
       .on_click(() => run("pane.focus", { pane }))
       .when(Boolean(icon), el => el.child(icon))
-      .child(div().flex_none().max_w(260).truncate().font_medium().text_color(t.foreground).child(label(p)))
-      .when(Boolean(space), el => el.child(chip(space, t.hover, t.foreground).max_w(160).truncate().text_size(11)))
+      .child(div().flex_none().max_w(260).truncate()
+        .when(active, el => el.font_semibold())
+        .when(!active, el => el.font_medium())
+        .text_color(active ? t.foreground : t.muted).child(label(p)))
+      .when(Boolean(space), el => el.child(chip(space, t.hover, active ? t.foreground : t.muted).max_w(160).truncate().text_size(11)))
       .child(this.folder(p, t))
       .when(Boolean(status), el => el.child(status))
       .when(this.hovered, el => el
