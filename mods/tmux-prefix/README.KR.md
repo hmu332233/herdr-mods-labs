@@ -29,7 +29,7 @@ herdr-app check ~/.config/herdr-app/mods/tmux-prefix
 }
 ```
 
-`Ctrl+Q` 입력 뒤 사용할 수 있는 바인딩은 17개입니다.
+`Ctrl+Q` 입력 뒤 사용할 수 있는 바인딩은 19개입니다.
 
 | 키 | 동작 | 실행 명령 또는 동작 | 반복 |
 | --- | --- | --- | --- |
@@ -42,8 +42,10 @@ herdr-app check ~/.config/herdr-app/mods/tmux-prefix
 | `j` | 아래 pane 포커스 | `pane.go` (`direction: "down"`) | 예 |
 | `k` | 위 pane 포커스 | `pane.go` (`direction: "up"`) | 예 |
 | `l` | 오른쪽 pane 포커스 | `pane.go` (`direction: "right"`) | 예 |
-| `up` | 이전 space | `space.prev` | 예 |
-| `down` | 다음 space | `space.next` | 예 |
+| `left` | 이전 pane 포커스 | `panes()` 순서 기준 이전 pane으로 `pane.focus` 실행 | 예 |
+| `right` | 다음 pane 포커스 | `panes()` 순서 기준 다음 pane으로 `pane.focus` 실행 | 예 |
+| `up` | 이전 사이드바 항목 | `space-tree`가 보이면 `space-tree.prev`, 아니면 `space.prev` | 예 |
+| `down` | 다음 사이드바 항목 | `space-tree`가 보이면 `space-tree.next`, 아니면 `space.next` | 예 |
 | `z` | pane 확대/축소 | `pane.zoom` | 아니오 |
 | `b` | 사이드바 토글 | `layout.toggle` (`id: "sidebar"`) | 아니오 |
 | `o` | Zed로 열기 | 포커스된 경로에서 `zed` 실행 | 아니오 |

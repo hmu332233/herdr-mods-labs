@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 
 const source = await readFile(new URL("./main.js", import.meta.url), "utf8");
 const logic = source.slice(source.indexOf("const SIZE_PRESETS"), source.indexOf("function programIcon"));
-const { resolveSizePreset, spaceCwd, parseRepoInfo, buildGroupedSpaces, groupedAgentOrder } = await import(
+const { resolveSizePreset, spaceCwd, parseRepoInfo, buildGroupedSpaces, groupedAgentOrder, visibleNavTargets, nextVisibleNavTarget } = await import(
   `data:text/javascript,${encodeURIComponent(logic)}`
 );
 
@@ -203,5 +203,72 @@ assert.deepEqual(resolveSizePreset(undefined), compact);
 assert.deepEqual(resolveSizePreset("unknown"), compact);
 assert.ok(compact.spaceH < comfortable.spaceH && comfortable.spaceH < large.spaceH);
 assert.ok(compact.agentText < comfortable.agentText && comfortable.agentText < large.agentText);
+
+// 8. visibleNavTargets: default (showAllPanes=false, unfolded) follows sidebar visual order
+const defaultTargets = visibleNavTargets(groups);
+assert.deepEqual(
+  defaultTargets.map((t) => [t.kind, t.key, t.command, t.args]),
+  [
+    ["item", "item:t1", "agent.focus", { terminal: "t1" }],
+    ["child", "child:t10", "agent.focus", { terminal: "t10" }],
+    ["child", "child:t13", "agent.focus", { terminal: "t13" }],
+    ["child", "child:t11", "terminal.peek", { terminal: "t11" }],
+    ["item", "item:t2", "agent.focus", { terminal: "t2" }],
+    ["space", "space:sp-shell", "space.select", { id: "sp-shell" }],
+    ["item", "item:t3", "agent.focus", { terminal: "t3" }],
+  ],
+);
+
+// 9. visibleNavTargets: foldedSubs omits folded children
+const foldedTargets = visibleNavTargets(groups, new Set(["t1"]));
+assert.deepEqual(
+  foldedTargets.map((t) => t.key),
+  ["item:t1", "item:t2", "space:sp-shell", "item:t3"],
+);
+
+// 10. visibleNavTargets: showAllPanes includes shell/mod panes and removes bare space fallback for sp-shell
+const allPaneTargets = visibleNavTargets(allPaneGroups);
+assert.deepEqual(
+  allPaneTargets.map((t) => [t.kind, t.key, t.command, t.args]),
+  [
+    ["item", "item:t1", "agent.focus", { terminal: "t1" }],
+    ["child", "child:t10", "agent.focus", { terminal: "t10" }],
+    ["child", "child:t13", "agent.focus", { terminal: "t13" }],
+    ["child", "child:t11", "terminal.peek", { terminal: "t11" }],
+    ["item", "item:t1-shell", "pane.focus", { pane: "p1-shell" }],
+    ["item", "item:t2", "agent.focus", { terminal: "t2" }],
+    ["item", "item:t-zsh", "pane.focus", { pane: "p-zsh" }],
+    ["item", "item:p-mod", "pane.focus", { pane: "p-mod" }],
+    ["item", "item:t3", "agent.focus", { terminal: "t3" }],
+  ],
+);
+
+// 11. nextVisibleNavTarget: forward, backward, wrap-around, peeked child, mod pane, hidden pane, empty space, edge cases
+assert.equal(nextVisibleNavTarget(defaultTargets, { space: "sp-main", pane: "p1", terminal: "t1" }, 1)?.key, "child:t10");
+assert.equal(nextVisibleNavTarget(defaultTargets, { space: "sp-main", pane: "p1", terminal: "t1" }, -1)?.key, "item:t3");
+assert.equal(nextVisibleNavTarget(defaultTargets, { space: "sp-solo-repo", pane: "p3", terminal: "t3" }, 1)?.key, "item:t1");
+
+// Peeked child takes precedence even if underlying parent t1 is marked focused
+assert.equal(nextVisibleNavTarget(defaultTargets, { space: "sp-main", pane: "p1", terminal: "t1", shown: "t10" }, 1)?.key, "child:t13");
+assert.equal(nextVisibleNavTarget(defaultTargets, { space: "sp-main", pane: null, terminal: "t10" }, 1)?.key, "child:t13");
+
+// Mod pane match by pane id when terminal is null
+assert.equal(nextVisibleNavTarget(allPaneTargets, { space: "sp-shell", pane: "p-mod", terminal: null }, 1)?.key, "item:t3");
+assert.equal(nextVisibleNavTarget(allPaneTargets, { space: "sp-shell", pane: "p-mod", terminal: null }, -1)?.key, "item:t-zsh");
+
+// Hidden pane inside a space that has visible items lands on first visible item (+1) or item before space (-1)
+const unfocusedTargets = defaultTargets.map((t) => (t.kind === "item" ? { ...t, focused: false } : t));
+assert.equal(nextVisibleNavTarget(unfocusedTargets, { space: "sp-main", pane: "p-hidden", terminal: "t-hidden" }, 1)?.key, "item:t1");
+assert.equal(nextVisibleNavTarget(unfocusedTargets, { space: "sp-main", pane: "p-hidden", terminal: "t-hidden" }, -1)?.key, "item:t3");
+
+// Empty space match (sp-shell when showAllPanes is false)
+assert.equal(nextVisibleNavTarget(defaultTargets, { space: "sp-shell", pane: "p-zsh", terminal: "t-zsh" }, 1)?.key, "item:t3");
+assert.equal(nextVisibleNavTarget(defaultTargets, { space: "sp-shell", pane: "p-zsh", terminal: "t-zsh" }, -1)?.key, "item:t2");
+
+// Edge cases: single target, empty list, null currentFocus
+assert.equal(nextVisibleNavTarget([defaultTargets[0]], { space: "sp-main", pane: "p1", terminal: "t1" }, 1), null);
+assert.equal(nextVisibleNavTarget([], { space: "sp-main" }, 1), null);
+assert.equal(nextVisibleNavTarget(unfocusedTargets, null, 1)?.key, "item:t1");
+assert.equal(nextVisibleNavTarget(unfocusedTargets, null, -1)?.key, "item:t3");
 
 console.log("space tree checks passed");

@@ -1,10 +1,38 @@
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { closeOverlay, exec, focused, hc, nextCommand, props, run, theme } from "herdr";
+import { closeOverlay, exec, focused, hc, layout, nextCommand, panes, props, run, theme } from "herdr";
 
 // Edit these two things to make the example yours. Only repeatable actions
 // start a timer: the first key after Ctrl+B can take as long as you like.
 const REPEAT_MS = 500;
+
+function focusPaneByStep(step) {
+  const cur = focused();
+  if (!cur?.tab) return;
+  const list = panes().filter((p) => p.tab === cur.tab);
+  if (list.length === 0) return;
+  const idx = list.findIndex((p) => p.pane === cur.pane || p.focused);
+  if (list.length === 1 && idx === 0) return;
+  const next = idx < 0
+    ? (step > 0 ? 0 : list.length - 1)
+    : (idx + step + list.length) % list.length;
+  run("pane.focus", { pane: list[next].pane });
+}
+
+export function hasVisibleSpaceTree(node) {
+  if (!node || typeof node !== "object" || node.hidden) return false;
+  if (node.content?.mod === "space-tree") return true;
+  return Array.isArray(node.children) && node.children.some(hasVisibleSpaceTree);
+}
+
+function stepSidebar(direction) {
+  if (hasVisibleSpaceTree(layout())) {
+    run(`space-tree.${direction}`);
+    return;
+  }
+  run(`space.${direction}`);
+}
+
 const BINDINGS = [
   ["n", "New space", "space.new"],
   ["t", "New tab", "tab.new"],
@@ -15,8 +43,10 @@ const BINDINGS = [
   ["j", "Focus down", "pane.go", { direction: "down" }, true],
   ["k", "Focus up", "pane.go", { direction: "up" }, true],
   ["l", "Focus right", "pane.go", { direction: "right" }, true],
-  ["up", "Previous space", "space.prev", {}, true],
-  ["down", "Next space", "space.next", {}, true],
+  ["left", "Previous pane", () => focusPaneByStep(-1), {}, true],
+  ["right", "Next pane", () => focusPaneByStep(1), {}, true],
+  ["up", "Previous sidebar item", () => stepSidebar("prev"), {}, true],
+  ["down", "Next sidebar item", () => stepSidebar("next"), {}, true],
   ["z", "Zoom pane", "pane.zoom"],
   ["b", "Toggle sidebar", "layout.toggle", { id: "sidebar" }],
   // command 자리에 함수를 넣으면 앱 명령 대신 그 함수를 실행
@@ -114,9 +144,9 @@ export default class TmuxPrefix extends View {
       .p(14).gap(8).bg(t.popover).text_color(t.foreground).text_size(12)
       .child(h_flex().justify_between().child(div().font_semibold().child(this.repeat ? `Repeat · ${REPEAT_MS} ms` : "Ctrl+Q · waiting for a key"))
         .child(div().text_color(t.muted).child("Esc / ^Q cancel")))
-      .child(v_flex().h(360).min_h(0).overflow_y_scrollbar().children(rows.map(([key, label, command, , repeatable]) =>
+      .child(v_flex().h(400).min_h(0).overflow_y_scrollbar().children(rows.map(([key, label, command, , repeatable]) =>
         h_flex().h(20).flex_none().items_center().gap(12).child(div().w(40).text_color(t.accent).child(key))
           .child(div().flex_1().child(label)).child(div().text_color(t.dim).child([typeof command === "function" ? "fn" : "", repeatable ? "repeat" : ""].filter(Boolean).join(" · "))))))
-      .child(div().text_color(t.muted).child("↑↓ spaces · hjkl focus"));
+      .child(div().text_color(t.muted).child("↑↓ sidebar · ←→ cycle · hjkl focus"));
   }
 }

@@ -29,7 +29,7 @@ Add these entries to `~/.config/herdr-app/keys.json` so `Ctrl+Q` opens and close
 }
 ```
 
-The popup defines 17 bindings after `Ctrl+Q`.
+The popup defines 19 bindings after `Ctrl+Q`.
 
 | Key | Action | Command or behavior | Repeatable |
 | --- | --- | --- | --- |
@@ -42,8 +42,10 @@ The popup defines 17 bindings after `Ctrl+Q`.
 | `j` | Focus down | `pane.go` (`direction: "down"`) | Yes |
 | `k` | Focus up | `pane.go` (`direction: "up"`) | Yes |
 | `l` | Focus right | `pane.go` (`direction: "right"`) | Yes |
-| `up` | Previous space | `space.prev` | Yes |
-| `down` | Next space | `space.next` | Yes |
+| `left` | Previous pane | Cycles to the previous pane in `panes()` order via `pane.focus` | Yes |
+| `right` | Next pane | Cycles to the next pane in `panes()` order via `pane.focus` | Yes |
+| `up` | Previous sidebar item | `space-tree.prev` when visible, else `space.prev` | Yes |
+| `down` | Next sidebar item | `space-tree.next` when visible, else `space.next` | Yes |
 | `z` | Zoom pane | `pane.zoom` | No |
 | `b` | Toggle sidebar | `layout.toggle` (`id: "sidebar"`) | No |
 | `o` | Open in Zed | Runs `zed` in the focused folder | No |

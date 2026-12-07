@@ -1,6 +1,6 @@
 import { View, div, image, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { spaces, agents, panes, terminals, shared, setShared, run, theme, exec, checking, setAgentOrder, openOverlay, props, layoutOptions } from "herdr";
+import { spaces, agents, panes, terminals, focused, shared, setShared, run, theme, exec, checking, setAgentOrder, openOverlay, props, layoutOptions, nextCommand } from "herdr";
 
 const SPACE_PALETTE = ["ansi4", "ansi2", "ansi5", "ansi3", "ansi6", "ansi1"];
 
@@ -344,6 +344,109 @@ export function groupedAgentOrder(groups) {
   return order;
 }
 
+function pushChildTargets(children, spaceId, out) {
+  for (const child of children ?? []) {
+    if (child.address) {
+      out.push({
+        kind: "child",
+        key: `child:${child.address}`,
+        spaceId,
+        address: child.address,
+        command: child.isAgent ? "agent.focus" : "terminal.peek",
+        args: { terminal: child.address },
+      });
+    }
+    if (child.children?.length) pushChildTargets(child.children, spaceId, out);
+  }
+}
+
+export function visibleNavTargets(groups, foldedSubs = null) {
+  const out = [];
+  for (const g of groups ?? []) {
+    const entries = g.kind === "group" ? (g.entries ?? []) : (g.entry ? [g.entry] : []);
+    for (const entry of entries) {
+      const spaceId = entry.space.id;
+      const before = out.length;
+      for (const item of entry.agents ?? []) {
+        let command = null;
+        let args = null;
+        if (item.isAgent && item.address) {
+          command = "agent.focus";
+          args = { terminal: item.address };
+        } else if (item.pane) {
+          command = "pane.focus";
+          args = { pane: item.pane };
+        } else if (item.address) {
+          command = "pane.focus";
+          args = { terminal: item.address };
+        }
+        if (command) {
+          out.push({
+            kind: "item",
+            key: `item:${item.id}`,
+            spaceId,
+            pane: item.pane ?? null,
+            address: item.address ?? null,
+            focused: Boolean(item.focused),
+            command,
+            args,
+          });
+        }
+        if (item.children?.length && !foldedSubs?.has(item.id)) {
+          pushChildTargets(item.children, spaceId, out);
+        }
+      }
+      if (out.length === before) {
+        out.push({
+          kind: "space",
+          key: `space:${spaceId}`,
+          spaceId,
+          command: "space.select",
+          args: { id: spaceId },
+        });
+      }
+    }
+  }
+  return out;
+}
+
+export function nextVisibleNavTarget(targets, currentFocus, step) {
+  if (!targets?.length) return null;
+  const activeTerminal = currentFocus?.shown || currentFocus?.terminal || currentFocus?.agent || null;
+  let idx = activeTerminal
+    ? targets.findIndex((t) => t.kind === "child" && t.address === activeTerminal)
+    : -1;
+  if (idx < 0) {
+    idx = targets.findIndex((t) =>
+      t.kind === "item" && (
+        (currentFocus?.pane && t.pane === currentFocus.pane) ||
+        (activeTerminal && t.address === activeTerminal)
+      )
+    );
+  }
+  if (idx < 0) {
+    idx = targets.findIndex((t) =>
+      t.kind === "item" && t.focused && (!currentFocus?.space || t.spaceId === currentFocus.space)
+    );
+  }
+  if (idx < 0 && currentFocus?.space) {
+    idx = targets.findIndex((t) => t.kind === "space" && t.spaceId === currentFocus.space);
+  }
+  if (idx >= 0) {
+    if (targets.length === 1 && idx === 0) return null;
+    return targets[(idx + step + targets.length) % targets.length];
+  }
+  if (currentFocus?.space) {
+    const firstInSpace = targets.findIndex((t) => t.spaceId === currentFocus.space);
+    if (firstInSpace >= 0) {
+      return step > 0
+        ? targets[firstInSpace]
+        : targets[(firstInSpace - 1 + targets.length) % targets.length];
+    }
+  }
+  return step > 0 ? targets[0] : targets[targets.length - 1];
+}
+
 function programIcon(program, size, color) {
   if (!program?.icon) {
     return div()
@@ -381,7 +484,24 @@ export default class SpaceTree extends View {
     this.pendingGit = new Set();
     const saved = shared("space-tree.showAllPanes");
     this.showAllPanes = typeof saved === "boolean" ? saved : Boolean(_props?.showAllPanes ?? props()?.showAllPanes);
-    if (!checking()) this.ensureGitInfo(spaces(), panes(), cx);
+    if (!checking()) {
+      this.ensureGitInfo(spaces(), panes(), cx);
+      cx.spawn(async () => {
+        for (;;) {
+          const cmd = await nextCommand();
+          if (cmd === "prev") this.stepVisible(-1);
+          else if (cmd === "next") this.stepVisible(1);
+        }
+      });
+    }
+  }
+
+  stepVisible(step) {
+    const groups = buildGroupedSpaces(spaces(), agents(), panes(), terminals(), this.gitCache, {
+      showAllPanes: this.showAllPanes,
+    });
+    const target = nextVisibleNavTarget(visibleNavTargets(groups, this.foldedSubs), focused(), step);
+    if (target) run(target.command, target.args);
   }
 
   ensureGitInfo(allSpaces, allPanes, cx) {
