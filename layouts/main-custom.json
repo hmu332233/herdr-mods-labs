@@ -405,6 +405,13 @@
                           "content": {
                             "mod": "repo-links"
                           }
+                        },
+                        {
+                          "id": "templates",
+                          "type": "block",
+                          "content": {
+                            "mod": "hc-templates"
+                          }
                         }
                       ]
                     }
