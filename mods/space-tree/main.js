@@ -1,5 +1,5 @@
 import { View, div, image, svg } from "gpui-kit";
-import { v_flex, h_flex } from "gpui-base";
+import { v_flex, h_flex, ScrollHandle } from "gpui-base";
 import { spaces, agents, panes, terminals, focused, shared, setShared, run, theme, exec, checking, setAgentOrder, openOverlay, props, layoutOptions, nextCommand } from "herdr";
 
 const SPACE_PALETTE = ["ansi4", "ansi2", "ansi5", "ansi3", "ansi6", "ansi1"];
@@ -447,6 +447,51 @@ export function nextVisibleNavTarget(targets, currentFocus, step) {
   return step > 0 ? targets[0] : targets[targets.length - 1];
 }
 
+// `source` and `over` are row refs, `group:<key>` or `space:<id>`. `to` is -1 when `over` is not a valid target.
+export function dragScope(groups, source, over) {
+  const blocks = groups.map((g) => {
+    const entries = g.kind === "group" ? g.entries : [g.entry];
+    const spaceRefs = entries.map((e) => `space:${e.space.id}`);
+    return {
+      refs: g.kind === "group" ? [`group:${g.key}`, ...spaceRefs] : spaceRefs,
+      ids: entries.map((e) => e.space.id),
+      machine: entries[0].space.machine ?? null,
+    };
+  });
+  const home = blocks.findIndex((b) => b.refs.includes(source));
+  if (home < 0) return null;
+  const { ids, machine } = blocks[home];
+  const within = ids.length > 1 && source.startsWith("space:");
+  const items = within ? ids.map((id) => ({ refs: [`space:${id}`], ids: [id], machine })) : blocks;
+  return {
+    items,
+    from: items.findIndex((i) => i.refs.includes(source)),
+    to: items.findIndex((i) => i.refs.includes(over) && i.machine === machine),
+    before: within ? blocks.slice(0, home) : [],
+    after: within ? blocks.slice(home + 1) : [],
+  };
+}
+
+export function droppedOrder(groups, source, over) {
+  const scope = dragScope(groups, source, over);
+  if (!scope || scope.to < 0 || scope.to === scope.from) return null;
+  const items = [...scope.items];
+  items.splice(scope.to, 0, ...items.splice(scope.from, 1));
+  return [...scope.before, ...items, ...scope.after].flatMap((i) => i.ids);
+}
+
+export function planMoves(current, wanted) {
+  const order = [...current];
+  const moves = [];
+  wanted.forEach((id, i) => {
+    const from = order.indexOf(id);
+    if (from === i) return;
+    order.splice(i, 0, ...order.splice(from, 1));
+    moves.push({ id, index: i + 1 });
+  });
+  return moves;
+}
+
 function programIcon(program, size, color) {
   if (!program?.icon) {
     return div()
@@ -482,6 +527,9 @@ export default class SpaceTree extends View {
     this.foldedSubs = new Set();
     this.gitCache = new Map();
     this.pendingGit = new Set();
+    this.drag = null; // { source, over } row refs, see dragScope
+    this.scroll = ScrollHandle.new();
+    this.revealed = null;
     const saved = shared("space-tree.showAllPanes");
     this.showAllPanes = typeof saved === "boolean" ? saved : Boolean(_props?.showAllPanes ?? props()?.showAllPanes);
     if (!checking()) {
@@ -496,12 +544,46 @@ export default class SpaceTree extends View {
     }
   }
 
-  stepVisible(step) {
-    const groups = buildGroupedSpaces(spaces(), agents(), panes(), terminals(), this.gitCache, {
+  liveGroups() {
+    return buildGroupedSpaces(spaces(), agents(), panes(), terminals(), this.gitCache, {
       showAllPanes: this.showAllPanes,
     });
-    const target = nextVisibleNavTarget(visibleNavTargets(groups, this.foldedSubs), focused(), step);
+  }
+
+  stepVisible(step) {
+    const target = nextVisibleNavTarget(visibleNavTargets(this.liveGroups(), this.foldedSubs), focused(), step);
     if (target) run(target.command, target.args);
+  }
+
+  startDrag(source) {
+    if (this.pendingGit.size === 0) this.drag = { source, over: source };
+  }
+
+  dragOver(over, cx) {
+    if (!this.drag || this.drag.over === over) return;
+    this.drag.over = over;
+    cx.notify();
+  }
+
+  trackDrag(e, cx) {
+    if (!this.drag) return;
+    const { position: p, bounds: b } = e;
+    if (e.pressed_button !== "left") {
+      this.drag = null;
+      cx.notify();
+    } else if (p.x < b.x || p.x >= b.x + b.width || p.y < b.y || p.y >= b.y + b.height) {
+      this.dragOver(null, cx);
+    }
+  }
+
+  drop(cx) {
+    if (!this.drag) return;
+    const { source, over } = this.drag;
+    this.drag = null;
+    cx.notify();
+    const wanted = droppedOrder(this.liveGroups(), source, over);
+    if (!wanted) return;
+    for (const move of planMoves(spaces().map(s => s.id), wanted)) run("space.move", move);
   }
 
   ensureGitInfo(allSpaces, allPanes, cx) {
@@ -651,8 +733,23 @@ export default class SpaceTree extends View {
         .children(a.children.map(child => this.renderChild(child, t, sz))));
   }
 
-  renderSpace(entry, index, colors, t, sz) {
+  dragBox(el, ref, scope, t) {
+    if (!scope || scope.from === scope.to) return el;
+    const { items, from, to } = scope;
+    const edge = from < to ? items[to].refs.at(-1) : items[to]?.refs[0];
+    return el
+      .relative()
+      .when(items[from].refs.includes(ref), el => el.opacity(0.5))
+      .when(edge === ref, el => el.child(
+        div().absolute().left(0).right(0).h(2).bg(t.accent)
+          .when(from < to, line => line.bottom(0))
+          .when(from > to, line => line.top(0)),
+      ));
+  }
+
+  renderSpace(entry, index, colors, scope, t, sz) {
     const { space, agents: spaceAgents, isWorktree } = entry;
+    const ref = `space:${space.id}`;
     const token = colors[space.id] ?? SPACE_PALETTE[index % SPACE_PALETTE.length];
     const fill = t[token] ?? t.accent;
     const showBranch = Boolean(space.branch && space.branch !== "main" && space.branch !== "master");
@@ -666,8 +763,9 @@ export default class SpaceTree extends View {
           .justify_center()
           .child(div().size(sz.dotSize).rounded(3).bg(fill).opacity(space.active ? 1 : 0.8));
 
-    return v_flex()
+    const box = v_flex()
       .gap(sz.listGap)
+      .on_mouse_move((_e, cx) => this.dragOver(ref, cx))
       .child(h_flex()
         .id(`space-${space.id}`)
         .h(sz.spaceH)
@@ -679,6 +777,7 @@ export default class SpaceTree extends View {
         .when(space.active, el => el.bg(t.selected))
         .hover(s => s.bg(space.active ? t.selected : t.hover))
         .on_click(() => run("space.select", { id: space.id }))
+        .on_mouse_down("left", () => this.startDrag(ref))
         .on_mouse_down("right", (_e, cx) => {
           cx.stop_propagation();
           openOverlay({
@@ -711,25 +810,54 @@ export default class SpaceTree extends View {
           .mb(4)
           .children(spaceAgents.map(a => this.renderAgent(a, t, sz))),
       ));
+    return this.dragBox(box, ref, scope, t);
   }
 
   render(cx) {
     const t = theme();
     const sz = resolveSizePreset(layoutOptions()?.space_tree_size ?? props()?.size);
-    const allSpaces = spaces();
-    const allAgents = agents();
-    const allPanes = panes();
-    const allTerminals = terminals();
     const colors = shared("space.colors") ?? {};
 
-    this.ensureGitInfo(allSpaces, allPanes, cx);
+    this.ensureGitInfo(spaces(), panes(), cx);
 
-    const groups = buildGroupedSpaces(allSpaces, allAgents, allPanes, allTerminals, this.gitCache, {
-      showAllPanes: this.showAllPanes,
-    });
+    const groups = this.liveGroups();
     setAgentOrder(groupedAgentOrder(groups));
 
+    const scope = this.drag && dragScope(groups, this.drag.source, this.drag.over);
+    // scroll_to_item only reaches direct children, so labels and spaces are siblings in one flat list.
+    const rows = [];
     let spaceIndex = 0;
+    let active = null;
+    let activeAt = -1;
+    groups.forEach((g, idx) => {
+      const prev = idx > 0 ? groups[idx - 1] : null;
+      const divided = el => el.mt(4).pt(4).border_t(1).border_color(t.border);
+      if (g.kind === "group") {
+        const ref = `group:${g.key}`;
+        const label = div()
+          .px(sz.spacePx).pt(sz.groupLabelPt).pb(sz.groupLabelPb).text_size(sz.groupLabelText).font_semibold().text_color(t.dim).truncate()
+          .on_mouse_down("left", () => this.startDrag(ref))
+          .on_mouse_move((_e, cx) => this.dragOver(ref, cx))
+          .child(g.label);
+        rows.push(this.dragBox(v_flex().when(Boolean(prev), divided).child(label), ref, scope, t));
+      }
+      const entries = g.kind === "group" ? g.entries : [g.entry];
+      entries.forEach((entry, i) => {
+        if (entry.space.active) {
+          active = entry.space.id;
+          activeAt = rows.length;
+        }
+        const el = this.renderSpace(entry, spaceIndex++, colors, scope, t, sz);
+        if (g.kind === "group") rows.push(i === entries.length - 1 ? el.mb(4) : el);
+        else rows.push(prev?.kind === "group" ? divided(v_flex()).child(el) : el);
+      });
+    });
+
+    // Only a change of active space scrolls: following its index would jump the list after a drag.
+    if (active && active !== this.revealed) {
+      this.scroll.scroll_to_item(activeAt);
+      if (this.pendingGit.size === 0) this.revealed = active;
+    }
 
     return v_flex()
       .id("space-tree")
@@ -737,6 +865,8 @@ export default class SpaceTree extends View {
       .min_h(0)
       .bg(t.chrome)
       .text_color(t.foreground)
+      .on_window_mouse_move((e, cx) => this.trackDrag(e, cx))
+      .on_window_mouse_up("left", (_e, cx) => this.drop(cx))
       .child(h_flex()
         .h(sz.headerH)
         .flex_none()
@@ -762,25 +892,11 @@ export default class SpaceTree extends View {
         .flex_1()
         .min_h(0)
         .overflow_y_scrollbar()
+        .track_scroll(this.scroll)
         .px(sz.listPx)
         .pb(8)
         .gap(sz.listGap)
         .when(groups.length === 0, el => el.child(div().px(8).py(8).text_size(sz.agentText).text_color(t.dim).child("No spaces")))
-        .children(groups.map((g, idx) => {
-          const prev = idx > 0 ? groups[idx - 1] : null;
-          if (g.kind === "group") {
-            return v_flex()
-              .gap(sz.listGap)
-              .mb(4)
-              .when(Boolean(prev), el => el.mt(4).pt(4).border_t(1).border_color(t.border))
-              .child(div().px(sz.spacePx).pt(sz.groupLabelPt).pb(sz.groupLabelPb).text_size(sz.groupLabelText).font_semibold().text_color(t.dim).truncate().child(g.label))
-              .children(g.entries.map(entry => this.renderSpace(entry, spaceIndex++, colors, t, sz)));
-          }
-          const el = this.renderSpace(g.entry, spaceIndex++, colors, t, sz);
-          if (prev?.kind === "group") {
-            return v_flex().mt(4).pt(4).border_t(1).border_color(t.border).child(el);
-          }
-          return el;
-        })));
+        .children(rows));
   }
 }

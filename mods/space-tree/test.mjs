@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 
 const source = await readFile(new URL("./main.js", import.meta.url), "utf8");
 const logic = source.slice(source.indexOf("const SIZE_PRESETS"), source.indexOf("function programIcon"));
-const { resolveSizePreset, spaceCwd, parseRepoInfo, buildGroupedSpaces, groupedAgentOrder, visibleNavTargets, nextVisibleNavTarget } = await import(
+const { resolveSizePreset, spaceCwd, parseRepoInfo, buildGroupedSpaces, groupedAgentOrder, visibleNavTargets, nextVisibleNavTarget, dragScope, droppedOrder, planMoves } = await import(
   `data:text/javascript,${encodeURIComponent(logic)}`
 );
 
@@ -270,5 +270,76 @@ assert.equal(nextVisibleNavTarget([defaultTargets[0]], { space: "sp-main", pane:
 assert.equal(nextVisibleNavTarget([], { space: "sp-main" }, 1), null);
 assert.equal(nextVisibleNavTarget(unfocusedTargets, null, 1)?.key, "item:t1");
 assert.equal(nextVisibleNavTarget(unfocusedTargets, null, -1)?.key, "item:t3");
+
+// 12. Drag reorder: repo "app" (a1 a2 a3), non-git "solo", one-entry repo "lib", and "app" again on machine "box"
+const dragSpace = (id, folder, machine = null) => ({ id, folder, machine, tabs: [] });
+// spaces() order interleaves the repos, so the displayed order differs from it
+const dragSpaces = [
+  dragSpace("a1", "/app"),
+  dragSpace("solo", "/tmp"),
+  dragSpace("a2", "/app-2"),
+  dragSpace("lib", "/lib"),
+  dragSpace("a3", "/app-3"),
+  dragSpace("b1", "/app", "box"),
+  dragSpace("b2", "/tmp", "box"),
+];
+const appRepo = { repoKey: "/app/.git", repoName: "app", isWorktree: false };
+const dragGroups = buildGroupedSpaces(dragSpaces, [], [], [], new Map([
+  [":/app", appRepo],
+  [":/app-2", appRepo],
+  [":/app-3", appRepo],
+  [":/lib", { repoKey: "/lib/.git", repoName: "lib", isWorktree: false }],
+  ["box:/app", appRepo],
+]));
+const [appRef, libRef, boxRef] = dragGroups.filter((g) => g.kind === "group").map((g) => `group:${g.key}`);
+const liveIds = dragSpaces.map((s) => s.id);
+
+// Drops, then replays the planned moves the way space.move does: remove, then insert at the 1-based index
+function dropAndApply(source, over) {
+  const wanted = droppedOrder(dragGroups, source, over);
+  if (!wanted) return null;
+  const order = [...liveIds];
+  for (const { id, index } of planMoves(liveIds, wanted)) {
+    order.splice(order.indexOf(id), 1);
+    order.splice(index - 1, 0, id);
+  }
+  assert.deepEqual(order, wanted);
+  return order.join(" ");
+}
+
+// Within a group: lands after the target moving down, before it moving up
+assert.equal(dropAndApply("space:a1", "space:a2"), "a2 a1 a3 solo lib b1 b2");
+assert.equal(dropAndApply("space:a1", "space:a3"), "a2 a3 a1 solo lib b1 b2");
+assert.equal(dropAndApply("space:a3", "space:a1"), "a3 a1 a2 solo lib b1 b2");
+
+// Whole blocks: group past a solo, solo past a group (hit on its label or any of its spaces), one-entry group
+assert.equal(dropAndApply(appRef, "space:solo"), "solo a1 a2 a3 lib b1 b2");
+assert.equal(dropAndApply(appRef, "space:lib"), "solo lib a1 a2 a3 b1 b2");
+assert.equal(dropAndApply("space:solo", appRef), "solo a1 a2 a3 lib b1 b2");
+assert.equal(dropAndApply("space:solo", "space:a2"), "solo a1 a2 a3 lib b1 b2");
+assert.equal(dropAndApply("space:lib", "space:a3"), "lib a1 a2 a3 solo b1 b2");
+assert.equal(dropAndApply(libRef, "space:solo"), "a1 a2 a3 lib solo b1 b2");
+assert.equal(dropAndApply("space:b2", boxRef), "a1 a2 a3 solo lib b2 b1");
+
+// Rejected: another group or block from inside a group, another machine, itself, nothing, or a row that is gone
+for (const [source, over] of [
+  ["space:a1", "space:lib"],
+  ["space:a1", "space:solo"],
+  ["space:a1", appRef],
+  [appRef, boxRef],
+  ["space:solo", "space:b2"],
+  ["space:a1", "space:a1"],
+  [appRef, "space:a2"],
+  ["space:lib", libRef],
+  ["space:a1", null],
+  ["space:a1", "space:gone"],
+  ["space:gone", "space:a1"],
+]) assert.equal(droppedOrder(dragGroups, source, over), null, `${source} -> ${over}`);
+
+// A lone space resolves to its whole block, so the target is the whole "lib" group
+const lone = dragScope(dragGroups, "space:solo", "space:lib");
+assert.equal(lone.items[lone.to].refs[0], libRef);
+
+assert.deepEqual(planMoves(["a", "b"], ["a", "b"]), []);
 
 console.log("space tree checks passed");
